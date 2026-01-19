@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  tele-bot:
+    build: .
+    container_name: tele-bot
+    restart: always
+    ports:
+      - "1309:1309"
+    volumes:
+      - ./config.json:/app/config.json # Persist config
+      - ./userbot_session.session:/app/userbot_session.session # Persist session
+      - ./.env:/app/.env # Mount env file
+    environment:
+      - PORT=1309

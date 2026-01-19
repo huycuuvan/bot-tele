@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bot Dashboard</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --text-color: #f8fafc;
+            --primary-color: #3b82f6;
+            --success-color: #22c55e;
+            --danger-color: #ef4444;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .card {
+            background: var(--card-bg);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            color: #cbd5e1;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #475569;
+            background: #1e293b;
+            color: white;
+            box-sizing: border-box; /* Fix padding issue */
+        }
+        
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        /* Toggle Switch */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+
+        .switch input { 
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            -webkit-transition: .4s;
+            transition: .4s;
+            border-radius: 34px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            -webkit-transition: .4s;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: var(--success-color);
+        }
+
+        input:checked + .slider:before {
+            -webkit-transform: translateX(26px);
+            -ms-transform: translateX(26px);
+            transform: translateX(26px);
+        }
+
+        /* Table */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        th {
+            color: #94a3b8;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+        }
+
+        .status-badge {
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .status-active {
+            background-color: rgba(34, 197, 94, 0.2);
+            color: #4ade80;
+        }
+
+        .status-inactive {
+            background-color: rgba(239, 68, 68, 0.2);
+            color: #f87171;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>Bot Control</h1>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <span>Service Status</span>
+            <label class="switch">
+                <input type="checkbox" id="serviceToggle">
+                <span class="slider round"></span>
+            </label>
+        </div>
+    </div>
+
+    <!-- Configuration Card -->
+    <div class="card">
+        <h3>Google Sheets Configuration</h3>
+        <p style="font-size: 0.9em; color: #94a3b8;">Enter the URL of a <strong>Public</strong> Google Sheet.</p>
+        <div class="form-group" style="display: flex; gap: 10px;">
+            <input type="text" id="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/...">
+            <button onclick="saveConfig()">Load Data</button>
+        </div>
+    </div>
+
+    <!-- Data Table Card -->
+    <div class="card">
+        <h3>User List</h3>
+        <div id="userTableContainer">
+            <p>Loading data...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Load initial state
+    async function loadState() {
+        try {
+            const response = await fetch('/api/config');
+            const data = await response.json();
+            
+            document.getElementById('serviceToggle').checked = data.is_active;
+            document.getElementById('sheetUrl').value = data.sheet_url;
+            
+            if (data.sheet_url) {
+                fetchTableData();
+            } else {
+                 document.getElementById('userTableContainer').innerHTML = '<p>No sheet configured.</p>';
+            }
+        } catch (e) {
+            console.error('Error loading state:', e);
+        }
+    }
+
+    // Save Config
+    async function saveConfig() {
+        const url = document.getElementById('sheetUrl').value;
+        const isActive = document.getElementById('serviceToggle').checked;
+        
+        try {
+            const response = await fetch('/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sheet_url: url, is_active: isActive })
+            });
+            
+            const result = await response.json();
+            if (result.success) {
+                alert('Saved!');
+                fetchTableData();
+            }
+        } catch (e) {
+            alert('Error saving config');
+        }
+    }
+
+    // Toggle Service
+    document.getElementById('serviceToggle').addEventListener('change', async (e) => {
+        const url = document.getElementById('sheetUrl').value;
+        const isActive = e.target.checked;
+        
+        await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sheet_url: url, is_active: isActive })
+        });
+    });
+
+    // Fetch Table Data
+    async function fetchTableData() {
+        const container = document.getElementById('userTableContainer');
+        container.innerHTML = '<p>Refreshing data...</p>';
+        
+        try {
+            const response = await fetch('/api/refresh-data');
+            const rows = await response.json();
+            
+            if (rows.length === 0) {
+                container.innerHTML = '<p>No data found or empty sheet.</p>';
+                return;
+            }
+
+            let html = '<table><thead><tr><th>User ID</th><th>Name</th><th>Status</th></tr></thead><tbody>';
+            
+            rows.forEach(row => {
+                // Try to find keys
+                const id = row['id user'] || row['id'] || 'N/A';
+                const name = row['name'] || 'N/A';
+                const status = (row['status'] || 'inactive').toLowerCase();
+                const statusClass = status === 'active' ? 'status-active' : 'status-inactive';
+                
+                html += `<tr>
+                    <td>${id}</td>
+                    <td>${name}</td>
+                    <td><span class="status-badge ${statusClass}">${status}</span></td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        } catch (e) {
+            container.innerHTML = '<p>Error loading sheet data.</p>';
+        }
+    }
+
+    loadState();
+</script>
+
+</body>
+</html>
