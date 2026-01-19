@@ -4,47 +4,61 @@ import threading
 from flask import Flask, jsonify, request, render_template
 from sheet_utils import sheet_manager
 
+import os
+import signal
+import threading
+from flask import Flask, jsonify, request, render_template
+from sheet_utils import sheet_manager
+from dotenv import set_key, dotenv_values
+
 app = Flask(__name__)
-
-CONFIG_FILE = 'config.json'
-
-def load_config():
-    if os.path.exists(CONFIG_FILE):
-        with open(CONFIG_FILE, 'r') as f:
-            return json.load(f)
-    return {"is_active": True, "sheet_url": ""}
-
-def save_config(data):
-    with open(CONFIG_FILE, 'w') as f:
-        json.dump(data, f, indent=4)
-
-# Load initial data on startup
-start_cfg = load_config()
-sheet_manager.fetch_data(start_cfg.get('sheet_url'))
+ENV_FILE = '.env'
 
 @app.route('/')
 def home():
     return render_template('index.html')
 
-@app.route('/api/config', methods=['GET', 'POST'])
-def handle_config():
+@app.route('/api/env', methods=['GET', 'POST'])
+def handle_env():
     if request.method == 'POST':
         data = request.json
-        save_config(data)
-        # Refresh sheet if URL changed (optional, but good)
-        # Re-fetch data happens in explicit refresh call or next startup, 
-        # but let's do it if URL is provided
-        if data.get('sheet_url'):
-            sheet_manager.fetch_data(data['sheet_url'])
+        # Update .env file
+        # We assume .env exists. If not, create it.
+        if not os.path.exists(ENV_FILE):
+            open(ENV_FILE, 'a').close()
             
+        for key, value in data.items():
+            # Handle boolean/nulls
+            if value is True: v_str = "true"
+            elif value is False: v_str = "false"
+            else: v_str = str(value)
+            
+            set_key(ENV_FILE, key, v_str)
         return jsonify({"success": True})
     else:
-        return jsonify(load_config())
+        # Read .env (disk version) effectively
+        if os.path.exists(ENV_FILE):
+            return jsonify(dotenv_values(ENV_FILE))
+        return jsonify({})
+
+@app.route('/api/restart', methods=['POST'])
+def restart_app():
+    def kill_server():
+        import time
+        time.sleep(1)
+        os._exit(1) # Force exit, Docker will restart
+    
+    threading.Thread(target=kill_server).start()
+    return jsonify({"success": True})
 
 @app.route('/api/refresh-data')
 def refresh_data():
-    cfg = load_config()
-    rows = sheet_manager.fetch_data(cfg.get('sheet_url'))
+    # Helper to get current RAM config or Disk config?
+    # For refreshing data, we need the active sheet URL.
+    # Read from .env directly since we moved config there
+    env_vals = dotenv_values(ENV_FILE)
+    url = env_vals.get('SHEET_URL', '')
+    rows = sheet_manager.fetch_data(url)
     return jsonify(rows)
 
 def run_server():
@@ -58,4 +72,13 @@ def run_server():
 
 # Helper to check service status for external modules
 def is_service_active():
-    return load_config().get("is_active", True)
+    # Read fresh from file or env? 
+    # To be "dynamic" without restart for Status check, we might want to read file every time 
+    # OR rely on the fact that we won't restart for status change?
+    # User asked for "dynamic".
+    # If we write to .env, standard os.getenv won't update.
+    # We should read dotenv_values(ENV_FILE)
+    if os.path.exists(ENV_FILE):
+        val = dotenv_values(ENV_FILE).get('IS_ACTIVE', 'true')
+        return val.lower() == 'true'
+    return True

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -70,9 +71,10 @@
             border: 1px solid #475569;
             background: #1e293b;
             color: white;
-            box-sizing: border-box; /* Fix padding issue */
+            box-sizing: border-box;
+            /* Fix padding issue */
         }
-        
+
         button {
             background-color: var(--primary-color);
             color: white;
@@ -96,7 +98,7 @@
             height: 34px;
         }
 
-        .switch input { 
+        .switch input {
             opacity: 0;
             width: 0;
             height: 0;
@@ -128,11 +130,11 @@
             border-radius: 50%;
         }
 
-        input:checked + .slider {
+        input:checked+.slider {
             background-color: var(--success-color);
         }
 
-        input:checked + .slider:before {
+        input:checked+.slider:before {
             -webkit-transform: translateX(26px);
             -ms-transform: translateX(26px);
             transform: translateX(26px);
@@ -145,7 +147,8 @@
             margin-top: 10px;
         }
 
-        th, td {
+        th,
+        td {
             text-align: left;
             padding: 12px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.05);
@@ -175,132 +178,189 @@
         }
     </style>
 </head>
+
 <body>
 
-<div class="container">
-    <div class="header">
-        <h1>Bot Control</h1>
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <span>Service Status</span>
-            <label class="switch">
-                <input type="checkbox" id="serviceToggle">
-                <span class="slider round"></span>
-            </label>
+    <div class="container">
+        <div class="header">
+            <h1>Bot Admin</h1>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <button onclick="restartBot()" style="background-color: var(--danger-color);">Restart Bot</button>
+            </div>
+        </div>
+
+        <!-- Operational Controls -->
+        <div class="card">
+            <h3>Feature Toggle & Sheet</h3>
+            <div class="form-group"
+                style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+                <span><strong>Active Reply</strong> (Auto-reply status)</span>
+                <label class="switch">
+                    <input type="checkbox" id="serviceToggle">
+                    <span class="slider round"></span>
+                </label>
+            </div>
+
+            <label>Google Sheet URL</label>
+            <div class="form-group" style="display: flex; gap: 10px;">
+                <input type="text" id="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/...">
+                <button onclick="saveEnvPartial()">Update</button>
+            </div>
+        </div>
+
+        <!-- System Configuration -->
+        <div class="card">
+            <h3>System Configuration (.env)</h3>
+            <p style="font-size: 0.9em; color: #94a3b8;">Changing these requires a restart.</p>
+
+            <div class="form-group">
+                <label>N8N Webhook URL</label>
+                <input type="text" id="n8nUrl">
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="form-group">
+                    <label>API ID</label>
+                    <input type="text" id="apiId">
+                </div>
+                <div class="form-group">
+                    <label>API Hash</label>
+                    <input type="text" id="apiHash">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Phone Number</label>
+                <input type="text" id="phone">
+            </div>
+
+            <button onclick="saveAllEnv()">Save Configuration</button>
+        </div>
+
+        <!-- Data Table Card -->
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3>User List (from Sheet)</h3>
+                <button onclick="fetchTableData()" style="padding: 5px 10px; font-size: 0.8rem;">Refresh</button>
+            </div>
+            <div id="userTableContainer">
+                <p>Loading data...</p>
+            </div>
         </div>
     </div>
 
-    <!-- Configuration Card -->
-    <div class="card">
-        <h3>Google Sheets Configuration</h3>
-        <p style="font-size: 0.9em; color: #94a3b8;">Enter the URL of a <strong>Public</strong> Google Sheet.</p>
-        <div class="form-group" style="display: flex; gap: 10px;">
-            <input type="text" id="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/...">
-            <button onclick="saveConfig()">Load Data</button>
-        </div>
-    </div>
+    <script>
+        // Load initial state
+        async function loadState() {
+            try {
+                const response = await fetch('/api/env');
+                const data = await response.json();
 
-    <!-- Data Table Card -->
-    <div class="card">
-        <h3>User List</h3>
-        <div id="userTableContainer">
-            <p>Loading data...</p>
-        </div>
-    </div>
-</div>
+                // Map keys (env var names) to UI IDs
+                document.getElementById('serviceToggle').checked = (data.IS_ACTIVE === 'true');
+                document.getElementById('sheetUrl').value = data.SHEET_URL || '';
 
-<script>
-    // Load initial state
-    async function loadState() {
-        try {
-            const response = await fetch('/api/config');
-            const data = await response.json();
-            
-            document.getElementById('serviceToggle').checked = data.is_active;
-            document.getElementById('sheetUrl').value = data.sheet_url;
-            
-            if (data.sheet_url) {
-                fetchTableData();
-            } else {
-                 document.getElementById('userTableContainer').innerHTML = '<p>No sheet configured.</p>';
+                document.getElementById('n8nUrl').value = data.N8N_WEBHOOK_URL || '';
+                document.getElementById('apiId').value = data.API_ID || '';
+                document.getElementById('apiHash').value = data.API_HASH || '';
+                document.getElementById('phone').value = data.PHONE || '';
+
+                if (data.SHEET_URL) {
+                    fetchTableData();
+                } else {
+                    document.getElementById('userTableContainer').innerHTML = '<p>No sheet configured.</p>';
+                }
+            } catch (e) {
+                console.error('Error loading state:', e);
             }
-        } catch (e) {
-            console.error('Error loading state:', e);
         }
-    }
 
-    // Save Config
-    async function saveConfig() {
-        const url = document.getElementById('sheetUrl').value;
-        const isActive = document.getElementById('serviceToggle').checked;
-        
-        try {
-            const response = await fetch('/api/config', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sheet_url: url, is_active: isActive })
+        async function saveEnv(payload, showAlert = true) {
+            try {
+                const response = await fetch('/api/env', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (result.success && showAlert) {
+                    alert('Saved! If you changed System Config, please Restart Bot.');
+                }
+            } catch (e) {
+                alert('Error saving config');
+            }
+        }
+
+        async function saveEnvPartial() {
+            const url = document.getElementById('sheetUrl').value;
+            const isActive = document.getElementById('serviceToggle').checked;
+            await saveEnv({
+                SHEET_URL: url,
+                IS_ACTIVE: isActive
             });
-            
-            const result = await response.json();
-            if (result.success) {
-                alert('Saved!');
-                fetchTableData();
-            }
-        } catch (e) {
-            alert('Error saving config');
+            fetchTableData();
         }
-    }
 
-    // Toggle Service
-    document.getElementById('serviceToggle').addEventListener('change', async (e) => {
-        const url = document.getElementById('sheetUrl').value;
-        const isActive = e.target.checked;
-        
-        await fetch('/api/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sheet_url: url, is_active: isActive })
+        async function saveAllEnv() {
+            const payload = {
+                SHEET_URL: document.getElementById('sheetUrl').value,
+                IS_ACTIVE: document.getElementById('serviceToggle').checked,
+
+                N8N_WEBHOOK_URL: document.getElementById('n8nUrl').value,
+                API_ID: document.getElementById('apiId').value,
+                API_HASH: document.getElementById('apiHash').value,
+                PHONE: document.getElementById('phone').value
+            };
+            await saveEnv(payload);
+        }
+
+        async function restartBot() {
+            if (!confirm('Are you sure you want to restart the bot? This will interrupt active connections.')) return;
+            try {
+                await fetch('/api/restart', { method: 'POST' });
+                alert('Restart command sent. The page will reload in 5 seconds.');
+                setTimeout(() => location.reload(), 5000);
+            } catch (e) {
+                alert('Failed to send restart command.');
+            }
+        }
+
+        // Toggle Service Immediate Action
+        document.getElementById('serviceToggle').addEventListener('change', async (e) => {
+            await saveEnv({ IS_ACTIVE: e.target.checked }, false);
         });
-    });
 
-    // Fetch Table Data
-    async function fetchTableData() {
-        const container = document.getElementById('userTableContainer');
-        container.innerHTML = '<p>Refreshing data...</p>';
-        
-        try {
-            const response = await fetch('/api/refresh-data');
-            const rows = await response.json();
-            
-            if (rows.length === 0) {
-                container.innerHTML = '<p>No data found or empty sheet.</p>';
-                return;
+        // Fetch Table Data
+        async function fetchTableData() {
+            const container = document.getElementById('userTableContainer');
+            container.innerHTML = '<p>Refreshing data...</p>';
+            try {
+                const response = await fetch('/api/refresh-data');
+                const rows = await response.json();
+
+                if (!rows || rows.length === 0) {
+                    container.innerHTML = '<p>No data found or empty sheet.</p>';
+                    return;
+                }
+
+                let html = '<table><thead><tr><th>User ID</th><th>Name</th><th>Status</th></tr></thead><tbody>';
+                rows.forEach(row => {
+                    const id = row['id user'] || row['id'] || 'N/A';
+                    const name = row['name'] || 'N/A';
+                    const status = (row['status'] || 'inactive').toLowerCase();
+                    const statusClass = status === 'active' ? 'status-active' : 'status-inactive';
+                    html += `<tr><td>${id}</td><td>${name}</td><td><span class="status-badge ${statusClass}">${status}</span></td></tr>`;
+                });
+                html += '</tbody></table>';
+                container.innerHTML = html;
+            } catch (e) {
+                container.innerHTML = '<p>Error loading sheet data.</p>';
             }
-
-            let html = '<table><thead><tr><th>User ID</th><th>Name</th><th>Status</th></tr></thead><tbody>';
-            
-            rows.forEach(row => {
-                // Try to find keys
-                const id = row['id user'] || row['id'] || 'N/A';
-                const name = row['name'] || 'N/A';
-                const status = (row['status'] || 'inactive').toLowerCase();
-                const statusClass = status === 'active' ? 'status-active' : 'status-inactive';
-                
-                html += `<tr>
-                    <td>${id}</td>
-                    <td>${name}</td>
-                    <td><span class="status-badge ${statusClass}">${status}</span></td>
-                </tr>`;
-            });
-            
-            html += '</tbody></table>';
-            container.innerHTML = html;
-        } catch (e) {
-            container.innerHTML = '<p>Error loading sheet data.</p>';
         }
-    }
 
-    loadState();
-</script>
+        loadState();
+    </script>
 
 </body>
+
 </html>
